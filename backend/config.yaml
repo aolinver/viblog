@@ -1,0 +1,81 @@
+# ============================================================
+# Viblog 配置文件
+# 学习说明：
+#   - 所有敏感信息（密码/密钥）应通过环境变量覆盖
+#   - 使用 Viper 库读取，支持热重载
+# ============================================================
+
+# 应用基础配置
+app:
+  name: "Viblog"         # 应用名称
+  version: "1.0.0"       # 版本号
+  env: "development"     # 运行环境: development | production
+  port: 8091             # HTTP 监听端口（本地运行）
+  debug: true            # 调试模式（生产环境设为 false）
+  jwt_secret: "viblog-secret-key-change-in-production"  # JWT 签名密钥（生产必须更换）
+  jwt_expire_hours: 72   # JWT 过期时间（小时）
+  upload_dir: "./uploads" # 文件上传目录
+
+# 数据库配置（MySQL）
+database:
+  host: "localhost"
+  port: 3306
+  user: "viblog"
+  password: "viblog123"
+  dbname: "viblog"
+  charset: "utf8mb4"
+  max_idle_conns: 10     # 最大空闲连接数
+  max_open_conns: 100    # 最大打开连接数
+  conn_max_lifetime: 3600 # 连接最大生命周期（秒）
+
+# Redis 缓存配置
+redis:
+  host: "localhost"
+  port: 6379
+  password: ""           # Redis 无密码时留空
+  db: 0                  # 使用的数据库编号
+  pool_size: 10          # 连接池大小
+  min_idle_conns: 5      # 最小空闲连接
+  cache_ttl: 900         # 默认缓存过期时间（秒）= 15分钟
+
+# 日志配置
+log:
+  level: "debug"         # 日志级别: debug | info | warn | error
+  output: "both"         # 输出目标: console | file | both
+  file_path: "./logs/viblog.log"  # 日志文件路径
+  max_size: 100          # 单个日志文件最大 MB
+  max_backups: 10        # 保留备份数量
+  max_age: 30            # 保留天数
+  compress: true         # 是否压缩旧日志
+
+# CORS 跨域配置
+cors:
+  allowed_origins:       # 允许的来源列表
+    - "http://localhost:3000"   # Next.js 本地开发
+    - "http://127.0.0.1:3000"
+    - "http://localhost:3100"   # Next.js 本地开发（端口 3100）
+    - "http://127.0.0.1:3100"
+    - "http://localhost:8888"   # Nginx 统一入口
+    - "http://127.0.0.1:8888"
+    - "http://viblog.dev.com"   # 本地域名
+  allowed_methods:
+    - "GET"
+    - "POST"
+    - "PUT"
+    - "PATCH"
+    - "DELETE"
+    - "OPTIONS"
+  allowed_headers:
+    - "Origin"
+    - "Content-Type"
+    - "Authorization"
+    - "X-Request-ID"
+  expose_headers:
+    - "X-Request-ID"
+  allow_credentials: true
+  max_age: 86400         # 预检请求缓存时间（秒）
+
+# 分页默认配置
+pagination:
+  default_page_size: 10  # 默认每页条数
+  max_page_size: 100     # 最大每页条数

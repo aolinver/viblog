@@ -1,0 +1,206 @@
+# ============================================================
+# Viblog Docker Compose 编排文件
+#
+# 学习要点 - Docker Compose 核心概念：
+#   services  ：定义各个服务（容器）
+#   networks  ：容器间私有网络（服务用名称互相访问）
+#   volumes   ：持久化存储（容器重启数据不丢失）
+#   depends_on：启动顺序依赖
+#   healthcheck：服务健康状态检测
+#
+# 启动命令：
+#   docker compose up -d          # 后台启动所有服务
+#   docker compose logs -f        # 查看实时日志
+#   docker compose down           # 停止并删除容器
+#   docker compose down -v        # 停止并删除容器+数据卷（慎用！）
+# ============================================================
+
+# ─── 服务定义 ────────────────────────────────────────────────
+services:
+
+  # ── MySQL 数据库 ──────────────────────────────────────────
+  mysql:
+    # 使用官方 MySQL 8.0 镜像
+    image: mysql:8.0
+    # 容器名称（方便 docker ps 识别）
+    container_name: viblog-mysql
+    # 容器崩溃时自动重启（unless-stopped：手动 stop 后不重启）
+    restart: unless-stopped
+    # 环境变量配置 MySQL（从 .env 文件读取）
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-viblog123}   # root 密码
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-viblog}                # 自动创建的数据库
+      MYSQL_USER: ${MYSQL_USER:-viblog}                        # 应用账号
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-viblog123}             # 应用账号密码
+      TZ: Asia/Shanghai                                        # 时区
+    # 端口映射：宿主机:容器
+    # 宿主机 3307（避开本地已有的 MySQL :3306）
+    ports:
+      - "3307:3306"
+    # 数据卷：将 MySQL 数据目录持久化到 Docker Volume
+    volumes:
+      - mysql_data:/var/lib/mysql          # 持久化数据
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro  # 初始化 SQL
+    # 自定义 MySQL 配置
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --default-authentication-plugin=mysql_native_password
+      --innodb-buffer-pool-size=256M
+    # 健康检查：确认 MySQL 可以接受连接
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-viblog123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # 加入内部网络
+    networks:
+      - viblog-net
+
+  # ── Redis 缓存 ────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: viblog-redis
+    restart: unless-stopped
+    # 启动参数：
+    #   --requirepass：设置访问密码
+    #   --appendonly yes：开启 AOF 持久化（数据更安全）
+    #   --maxmemory 256mb：限制内存用量
+    #   --maxmemory-policy allkeys-lru：内存满时用 LRU 淘汰策略
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-viblog123}
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    ports:
+      - "6380:6379"   # 宿主机 6380（避开本地 Redis :6379）
+    volumes:
+      - redis_data:/data   # 持久化 AOF 文件
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-viblog123}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - viblog-net
+
+  # ── Go 后端 API ───────────────────────────────────────────
+  backend:
+    # 从当前目录的 Dockerfile 构建镜像
+    build:
+      context: ./backend    # 构建上下文目录
+      dockerfile: Dockerfile # 使用哪个 Dockerfile
+    container_name: viblog-backend
+    restart: unless-stopped
+    # 端口映射：宿主机 8090（避开本地已有的服务 :8080）
+    ports:
+      - "8090:8080"
+    # 通过环境变量覆盖 config.yaml 中的配置
+    # Viper 支持环境变量自动覆盖（优先级：环境变量 > 配置文件）
+    environment:
+      # 应用配置
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_JWT_SECRET: ${JWT_SECRET:-viblog-jwt-secret-change-me-in-production}
+      # 数据库配置：host 使用服务名 "mysql"（Docker 内部 DNS 解析）
+      DATABASE_HOST: mysql
+      DATABASE_PORT: "3306"
+      DATABASE_USER: ${MYSQL_USER:-viblog}
+      DATABASE_PASSWORD: ${MYSQL_PASSWORD:-viblog123}
+      DATABASE_DBNAME: ${MYSQL_DATABASE:-viblog}
+      # Redis 配置：host 使用服务名 "redis"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-viblog123}
+      # CORS：允许前端域名
+      TZ: Asia/Shanghai
+    # 数据卷：持久化日志和上传文件
+    volumes:
+      - backend_logs:/app/logs
+      - backend_uploads:/app/uploads
+    # 依赖关系：等 mysql 和 redis 健康后才启动后端
+    depends_on:
+      mysql:
+        condition: service_healthy   # 等 mysql healthcheck 通过
+      redis:
+        condition: service_healthy   # 等 redis healthcheck 通过
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    networks:
+      - viblog-net
+
+  # ── Next.js 前端 ──────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      # 构建参数：传入后端 API 地址（前端 build 时 NEXT_PUBLIC_ 变量会内联进代码）
+      # 注意：容器内部前端→后端走内部网络 backend:8080，但浏览器访问走宿主机 8090
+      # 这里的 URL 是给浏览器用的（宿主机端口）
+      args:
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8090}
+    container_name: viblog-frontend
+    restart: unless-stopped
+    ports:
+      - "3100:3000"   # 宿主机 3100（避开本地 Node :3000）
+    environment:
+      # 运行时环境变量（Next.js server-side 使用）
+      # 注意：NEXT_PUBLIC_ 前缀的变量在 build 时已经内联，运行时修改无效
+      # 纯服务端变量可在运行时覆盖
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8090}
+      # SSR 端使用容器内部网络地址访问后端（避免走宿主机端口）
+      INTERNAL_API_URL: http://viblog-backend:8080
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+    # 依赖后端启动
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - viblog-net
+
+  # ── Nginx 反向代理（可选，生产推荐）────────────────────────
+  # 统一入口：8888 → 前端(3000) + /api → 后端(8080)
+  # 注意：宿主机 80 已被本地 Nginx 占用，改用 8888
+  nginx:
+    image: nginx:alpine
+    container_name: viblog-nginx
+    restart: unless-stopped
+    ports:
+      - "8888:80"      # 宿主机 8888 → 容器内 80（避开本地 Nginx :80）
+      # - "8443:443"   # HTTPS（需要证书，暂时注释）
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - backend_uploads:/app/uploads:ro   # 静态文件直接由 Nginx 服务
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - viblog-net
+
+# ─── 网络定义 ─────────────────────────────────────────────────
+networks:
+  viblog-net:
+    # bridge 网络：同一网络内的容器可以用服务名互相访问
+    # 例如：后端连接 MySQL 用 host="mysql"，不需要 IP 地址
+    driver: bridge
+
+# ─── 数据卷定义 ───────────────────────────────────────────────
+volumes:
+  mysql_data:
+    # Docker 管理的命名卷，数据存储在 Docker 的数据目录
+    # 默认路径：/var/lib/docker/volumes/viblog_mysql_data/_data
+    driver: local
+  redis_data:
+    driver: local
+  backend_logs:
+    driver: local
+  backend_uploads:
+    driver: local

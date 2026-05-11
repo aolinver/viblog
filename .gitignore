@@ -1,0 +1,28 @@
+goblog
+.git/
+
+# 日志和临时文件
+*.log
+logs/
+tmp/
+
+# 环境变量（含密码，不提交）
+.env
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# 前端构建产物
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# 后端编译产物
+backend/goblog
+backend/*.exe
+backend/uploads/
+backend/logs/

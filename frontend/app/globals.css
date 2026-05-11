@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+/* =============================================
+   Tailwind v4: 通过 CSS 配置 darkMode
+   使用 class 策略（在 <html> 上加 .dark）
+   ============================================= */
+@custom-variant dark (&:is(.dark *));
+
+/* =============================================
+   主题 CSS 变量（由 ThemeProvider 动态注入）
+   以下为「清雅默认」主题浅色模式的回退值
+   ============================================= */
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+  --surface: #f9fafb;
+  --border: #e5e7eb;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-fg: #ffffff;
+  --muted: #6b7280;
+  --muted-bg: #f3f4f6;
+}
+
+/* =============================================
+   暗色模式回退值（当 JS 未执行时防止白屏闪烁）
+   ============================================= */
+.dark {
+  --background: #111113;
+  --foreground: #e8e8ea;
+  --surface: #1c1c1f;
+  --border: #2e2e32;
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-fg: #ffffff;
+  --muted: #71717a;
+  --muted-bg: #27272a;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* =============================================
+   暗色模式下编辑器文字颜色补丁
+   （Tiptap .ProseMirror 需要显式指定）
+   ============================================= */
+.dark .ProseMirror {
+  color: #e2e4e9;
+}
+
+.dark .ProseMirror p,
+.dark .ProseMirror h1,
+.dark .ProseMirror h2,
+.dark .ProseMirror h3,
+.dark .ProseMirror li,
+.dark .ProseMirror blockquote {
+  color: #d4d6dd;
+}
+
+.dark .ProseMirror code {
+  background-color: #2a2b30;
+  color: #c9d1d9;
+}
+
+.dark .ProseMirror pre {
+  background-color: #1e1f24;
+  color: #c9d1d9;
+}
+
+/* =============================================
+   所有按钮使用小手指针
+   ============================================= */
+button,
+[role="button"],
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+.cursor-pointer {
+  cursor: pointer;
+}
+
+/* =============================================
+   主题平滑过渡动画（切换主题时颜色过渡）
+   ============================================= */
+html {
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+/* =============================================
+   主题色工具类（使用 CSS 变量）
+   ============================================= */
+.bg-theme-primary {
+  background-color: var(--primary);
+}
+.text-theme-primary {
+  color: var(--primary);
+}
+.border-theme-primary {
+  border-color: var(--primary);
+}
+.bg-theme-surface {
+  background-color: var(--surface);
+}
+.bg-theme-muted {
+  background-color: var(--muted-bg);
+}
+.text-theme-muted {
+  color: var(--muted);
+}
