@@ -58,7 +58,9 @@ export default function LoginPage() {
       if (result.code === 0) {
         setAuth(result.data.token, result.data.user)
         toast.success('登录成功！')
-        router.push('/admin')
+        // 使用 window.location 强制刷新，确保 Zustand 从 localStorage 重新初始化
+        window.location.href = '/admin'
+        return
       } else {
         toast.error(result.msg || '登录失败')
       }

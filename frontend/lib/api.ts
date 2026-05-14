@@ -156,12 +156,10 @@ apiClient.interceptors.response.use(
   // 错误响应处理
   (error: AxiosError<ApiResponse>) => {
     if (error.response?.status === 401) {
-      // Token 过期或无效，清除所有本地存储（包括 zustand persist 的 key）并跳转登录页
+      // Token 过期或无效，清除所有本地存储并跳转登录页
       if (typeof window !== 'undefined') {
         localStorage.removeItem('token')
-        localStorage.removeItem('user')
-        // 清除 zustand persist 存储（key = 'viblog-auth'），确保 isAuthenticated 也被清除
-        localStorage.removeItem('viblog-auth')
+        localStorage.removeItem('viblog-auth-user')
         // 避免在登录页再跳转，避免无限循环
         if (!window.location.pathname.startsWith('/admin/login')) {
           window.location.href = '/admin/login'

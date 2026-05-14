@@ -6,12 +6,13 @@
  * - 自动适配暗色/亮色主题
  * - 与后台设计风格统一（圆角、边框、配色）
  * - 支持全屏模式
+ * - 样式与 Tiptap 富文本编辑器保持一致
  */
 'use client'
 
 import dynamic from 'next/dynamic'
 import { useTheme } from '@/components/theme-provider'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 // 动态导入，避免 SSR 问题
 const MDEditor = dynamic(
@@ -32,11 +33,14 @@ interface MarkdownEditorProps {
 export default function MarkdownEditor({
   value,
   onChange,
-  height = 400,
+  height = 500,
   preview = 'live',
 }: MarkdownEditorProps) {
   const { isDark } = useTheme()
   const [mounted, setMounted] = useState(false)
+  // 用 ref 缓存初始主题色，后续不响应 isDark 变化
+  // 避免 MDEditor 因 theme prop 变化而重新初始化内部编辑器导致输入框失焦
+  const isDarkRef = useRef(isDark)
 
   // 等待客户端挂载后渲染（避免 SSR/hydration 不一致）
   useEffect(() => {
@@ -45,38 +49,41 @@ export default function MarkdownEditor({
 
   if (!mounted) {
     return (
-      <div className="w-full rounded-xl border border-gray-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-800 animate-pulse" style={{ height }}>
-        &nbsp;
-      </div>
+      <div
+        className="w-full rounded-2xl border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 animate-pulse"
+        style={{ height: typeof height === 'number' ? height : 500 }}
+      />
     )
   }
 
+  const currentIsDark = isDarkRef.current
+
   return (
-    <div data-color-mode={isDark ? 'dark' : 'light'}>
+    <div
+      data-color-mode={currentIsDark ? 'dark' : 'light'}
+      className="w-full h-full"
+    >
       <MDEditor
         value={value}
-        onChange={(val) => onChange(val ?? '')}
+        onChange={onChange}
         height={height}
         preview={preview}
-        data-color-mode={isDark ? 'dark' : 'light'}
+        data-color-mode={currentIsDark ? 'dark' : 'light'}
         visibleDragbar={false}
-        extraCommands={[
-          {
-            name: 'help',
-            keyCommand: 'markdown-help',
-            buttonProps: { 'aria-label': 'Markdown 帮助', title: 'Markdown 快捷键帮助' },
-            icon: (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-            ),
-            execute: () => {
-              window.open('https://www.markdownguide.org/basic-syntax/', '_blank')
-            },
-          },
-        ]}
+        hideToolbar={false}
+        textareaProps={{
+          placeholder: '在这里输入 Markdown 内容...',
+        }}
+        previewOptions={{
+          className: 'prose prose-gray dark:prose-invert max-w-none',
+        }}
+        style={{
+          borderRadius: '1rem',
+          border: '1px solid transparent',
+          height: typeof height === 'number' ? `${height}px` : height,
+          backgroundColor: 'transparent',
+          boxShadow: 'none',
+        }}
       />
     </div>
   )

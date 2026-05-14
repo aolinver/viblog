@@ -1,51 +1,71 @@
 /**
  * 文章编辑器页面（新建/编辑）
- *
- * 学习要点：
- * - 使用 Tiptap 富文本编辑器（基于 ProseMirror）
- * - React Hook Form 管理表单状态
- * - useMutation 处理 POST/PUT 请求
+ * 修复：分离 params 解析和表单初始化，避免 re-render 导致输入框失去焦点
  */
 'use client'
 
-import { useState, useCallback, use, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useRouter, useParams } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { useEditor, EditorContent } from '@tiptap/react'
+import { useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
-import Link from '@tiptap/extension-link'
-import { postAPI, tagAPI, CreatePostRequest, UpdatePostRequest, Tag } from '@/lib/api'
+import { postAPI, tagAPI, pluginAPI, CreatePostRequest, UpdatePostRequest, Tag } from '@/lib/api'
 import toast from 'react-hot-toast'
-import {
-  Save, Send, Eye, ArrowLeft, Bold, Italic, List,
-  ListOrdered, Quote, Code, Link2, ImageIcon, Minus,
-  Undo, Redo, Loader2, X, Plus, Maximize2, Minimize2,
-  FileCode
-} from 'lucide-react'
-import MarkdownEditor from '@/components/markdown-editor'
+import { Save, Send, Eye, ArrowLeft, Link2, ImageIcon, Minus, Loader2, X, Plus, Maximize2, Minimize2 } from 'lucide-react'
+import { marked } from 'marked'
+import EditorArea, { EditorFormData } from '@/components/editor-area'
 
-interface PageProps {
-  params: Promise<{ id: string }>
+// ============================================================
+// 工具函数
+// ============================================================
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^\w-]/g, '')
+    .replace(/--+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
-export default function PostEditorPage({ params }: PageProps) {
-  const resolvedParams = use(params)
-  const isNew = resolvedParams.id === 'new'
-  const postId = isNew ? null : parseInt(resolvedParams.id)
+// ============================================================
+// 主编辑器组件
+// ============================================================
 
+export default function PostEditorPage() {
   const router = useRouter()
+  const params = useParams()
+  const postId = params?.id as string
+  const isNew = postId === 'new'
+  const numericPostId = isNew ? null : parseInt(postId)
+
   const queryClient = useQueryClient()
+
+  // 状态 - 这些不会导致表单重置
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([])
   const [isFeatured, setIsFeatured] = useState(false)
-  const [slugValue, setSlugValue] = useState('')
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [editorMode, setEditorMode] = useState<'wysiwyg' | 'markdown'>('wysiwyg')
   const [markdownContent, setMarkdownContent] = useState('')
+  // 稳定的 onChange handler，避免 MarkdownEditor 因 prop 引用变化而重新初始化
+  const handleMarkdownChange = useCallback((val: string | undefined) => {
+    setMarkdownContent(val ?? '')
+  }, [])
   const [showAddTag, setShowAddTag] = useState(false)
   const [newTagName, setNewTagName] = useState('')
   const [newTagColor, setNewTagColor] = useState('#3b82f6')
+
+  // 用于初始化表单的 ref - 避免 useEffect 依赖问题
+  const formInitRef = useRef<{
+    title: string
+    excerpt: string
+    cover_image: string
+    slug: string
+    tags: number[]
+    featured: boolean
+  } | null>(null)
 
   // 全屏时禁止 body 滚动
   useEffect(() => {
@@ -66,11 +86,11 @@ export default function PostEditorPage({ params }: PageProps) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isFullscreen])
 
-  // 获取现有文章（编辑模式）
+  // 获取现有文章（编辑模式）- 仅获取数据，不影响表单
   const { data: existingPost, isLoading: isLoadingPost } = useQuery({
-    queryKey: ['post', postId],
-    queryFn: () => postId ? postAPI.getById(postId) : null,
-    enabled: !isNew && !!postId,
+    queryKey: ['post', numericPostId],
+    queryFn: () => numericPostId ? postAPI.getById(numericPostId) : null,
+    enabled: !isNew && !!numericPostId,
   })
 
   // 获取所有标签
@@ -80,35 +100,95 @@ export default function PostEditorPage({ params }: PageProps) {
   })
   const allTags = tagsData?.data || []
 
-  // Tiptap 富文本编辑器
+  // 获取插件列表，检查 markdown 插件是否激活
+  const { data: pluginsData } = useQuery({
+    queryKey: ['plugins'],
+    queryFn: pluginAPI.list,
+  })
+  const markdownPluginActive = pluginsData?.data?.find(
+    (p: { name: string }) => p.name === 'markdown_editor'
+  )?.is_active ?? false
+
+  // 当 Markdown 插件停用时，强制切回富文本模式
+  useEffect(() => {
+    if (!markdownPluginActive && editorMode === 'markdown') {
+      // 保存当前 Markdown 内容（临时）
+      const content = markdownContent || ''
+      setEditorMode('wysiwyg')
+      requestAnimationFrame(() => {
+        const html = marked.parse(content) as string
+        editor?.commands.setContent(html)
+      })
+    }
+  }, [markdownPluginActive])
+
+  // 当文章加载完成时，初始化表单数据（仅在首次加载时执行）
+  useEffect(() => {
+    if (existingPost?.data && !formInitRef.current) {
+      const post = existingPost.data
+      formInitRef.current = {
+        title: post.title || '',
+        excerpt: post.excerpt || '',
+        cover_image: post.cover_image || '',
+        slug: post.slug || '',
+        tags: post.tags?.map(t => t.id) || [],
+        featured: post.is_featured || false,
+      }
+      // 设置标签初始值
+      setSelectedTagIds(formInitRef.current.tags)
+      setIsFeatured(formInitRef.current.featured)
+      // 设置富文本编辑器内容
+      if (editorInstanceRef.current) {
+        editorInstanceRef.current.commands.setContent(post.content || '')
+      }
+    }
+  }, [existingPost])
+
+  // 富文本编辑器 - 使用 ref 保持稳定引用
+  const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null)
+
+  // 使用 useMemo 稳定 editor 配置
+  // StarterKit 已内置 Link 扩展，通过 configure() 自定义其行为
   const editor = useEditor({
-    immediatelyRender: false, // 避免 SSR hydration mismatch
+    immediatelyRender: false,
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        // StarterKit 内置 Link，配置 openOnClick: false 避免点击跳转
+        link: { openOnClick: false },
+      }),
       Image.configure({ inline: false }),
-      Link.configure({ openOnClick: false }),
     ],
-    content: existingPost?.data?.content || '',
     editorProps: {
       attributes: {
         class: 'prose prose-gray dark:prose-invert max-w-none focus:outline-none min-h-[400px] p-6',
       },
     },
-  })
+    onUpdate: ({ editor }) => {
+      // 内容变化时不需要额外处理
+    },
+  }, []) // 空依赖数组，只创建一次
 
-  // 当编辑模式下文章加载完成，填充表单
-  const post = existingPost?.data
-  const { register, handleSubmit, setValue, watch, formState: { errors, isDirty } } = useForm<{
-    title: string
-    excerpt: string
-    cover_image: string
-    slug: string
-  }>({
+  // 将 editor 赋值给 ref
+  editorInstanceRef.current = editor
+
+  // 表单 - 使用稳定的初始值
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<EditorFormData>({
+    // 首次加载时使用 formInitRef，之后使用表单输入的值
+    values: formInitRef.current ? {
+      title: formInitRef.current.title,
+      excerpt: formInitRef.current.excerpt,
+      cover_image: formInitRef.current.cover_image,
+      slug: formInitRef.current.slug,
+    } : undefined,
     defaultValues: {
-      title: post?.title || '',
-      excerpt: post?.excerpt || '',
-      cover_image: post?.cover_image || '',
-      slug: post?.slug || '',
+      title: '',
+      excerpt: '',
+      cover_image: '',
+      slug: '',
     },
   })
 
@@ -119,7 +199,6 @@ export default function PostEditorPage({ params }: PageProps) {
       if (res.code === 0) {
         toast.success('标签创建成功！')
         queryClient.invalidateQueries({ queryKey: ['tags'] })
-        // 自动选中新创建的标签
         if (res.data?.id) {
           setSelectedTagIds(prev => [...prev, res.data.id])
         }
@@ -164,7 +243,7 @@ export default function PostEditorPage({ params }: PageProps) {
       postAPI.update(id, data),
     onSuccess: () => {
       toast.success('文章保存成功！')
-      queryClient.invalidateQueries({ queryKey: ['post', postId] })
+      queryClient.invalidateQueries({ queryKey: ['post', numericPostId] })
       queryClient.invalidateQueries({ queryKey: ['admin', 'posts'] })
     },
     onError: (error: any) => {
@@ -174,7 +253,7 @@ export default function PostEditorPage({ params }: PageProps) {
 
   // 发布文章
   const publishMutation = useMutation({
-    mutationFn: () => postAPI.publish(postId!),
+    mutationFn: () => postAPI.publish(numericPostId!),
     onSuccess: () => {
       toast.success('文章已发布！')
       queryClient.invalidateQueries({ queryKey: ['admin', 'posts'] })
@@ -182,7 +261,6 @@ export default function PostEditorPage({ params }: PageProps) {
   })
 
   const onSave = handleSubmit(async (formData) => {
-    // 根据当前编辑器模式选择内容
     const content = editorMode === 'markdown'
       ? markdownContent
       : editor?.getHTML() || ''
@@ -199,13 +277,14 @@ export default function PostEditorPage({ params }: PageProps) {
 
     if (isNew) {
       createMutation.mutate(requestData)
-    } else if (postId) {
-      updateMutation.mutate({ id: postId, data: requestData })
+    } else if (numericPostId) {
+      updateMutation.mutate({ id: numericPostId, data: requestData })
     }
   })
 
   const isPending = createMutation.isPending || updateMutation.isPending
 
+  // 加载状态
   if (!isNew && isLoadingPost) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -214,7 +293,11 @@ export default function PostEditorPage({ params }: PageProps) {
     )
   }
 
-  // ===== 顶部操作栏（共用） =====
+  const post = existingPost?.data
+
+  // ============================================================
+  // 顶部操作栏
+  // ============================================================
   const TopBar = () => (
     <div className="flex items-center gap-3 flex-wrap">
       {!isFullscreen && (
@@ -241,27 +324,6 @@ export default function PostEditorPage({ params }: PageProps) {
 
       <div className="flex-1" />
 
-      {/* 编辑器模式切换 */}
-      <button
-        onClick={() => {
-          // 切换前同步内容：WYSIWYG → MD 时提取文本，MD → WYSIWYG 时不做转换（保存时决定格式）
-          if (editorMode === 'wysiwyg') {
-            const html = editor?.getHTML() || ''
-            setMarkdownContent(html)
-          }
-          setEditorMode((prev) => prev === 'wysiwyg' ? 'markdown' : 'wysiwyg')
-        }}
-        className={`flex items-center gap-2 px-3 py-2 text-sm rounded-xl transition-colors ${
-          editorMode === 'markdown'
-            ? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800'
-            : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-neutral-700'
-        }`}
-        title={editorMode === 'wysiwyg' ? '切换为 Markdown 模式' : '切换为富文本模式'}
-      >
-        <FileCode className="w-4 h-4" />
-        <span className="hidden sm:inline">{editorMode === 'markdown' ? 'Markdown' : 'Markdown'}</span>
-      </button>
-
       {/* 全屏切换 */}
       <button
         onClick={() => setIsFullscreen(!isFullscreen)}
@@ -286,7 +348,7 @@ export default function PostEditorPage({ params }: PageProps) {
       </button>
 
       {/* 发布 */}
-      {!isNew && postId && (
+      {!isNew && numericPostId && (
         <button
           onClick={() => publishMutation.mutate()}
           disabled={publishMutation.isPending}
@@ -318,104 +380,9 @@ export default function PostEditorPage({ params }: PageProps) {
     </div>
   )
 
-  // ===== 编辑器主体 =====
-  const EditorArea = () => (
-    <div className="space-y-4">
-      {/* 标题 */}
-      <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-sm border border-gray-200 dark:border-neutral-700 p-5">
-        <input
-          {...register('title', { required: '请输入文章标题' })}
-          defaultValue={post?.title}
-          placeholder="输入文章标题..."
-          className="w-full text-2xl font-bold text-gray-900 dark:text-gray-100
-                     placeholder-gray-300 dark:placeholder-gray-500
-                     bg-transparent focus:outline-none border-b border-transparent
-                     focus:border-gray-200 dark:focus:border-neutral-600 pb-2"
-        />
-        {errors.title && (
-          <p className="text-red-500 text-xs mt-1">{errors.title.message}</p>
-        )}
-      </div>
-
-      {/* 编辑器：WYSIWYG 或 Markdown */}
-      {editorMode === 'wysiwyg' ? (
-        <div className={`bg-white dark:bg-neutral-800 rounded-2xl shadow-sm border border-gray-200 dark:border-neutral-700 overflow-hidden
-                        ${isFullscreen ? 'flex flex-col flex-1' : ''}`}>
-          {/* 工具栏 */}
-          <div className="flex flex-wrap gap-0.5 p-2 border-b border-gray-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-700">
-            <ToolbarButton onClick={() => editor?.chain().focus().toggleBold().run()} active={editor?.isActive('bold')} title="粗体">
-              <Bold className="w-4 h-4" />
-            </ToolbarButton>
-            <ToolbarButton onClick={() => editor?.chain().focus().toggleItalic().run()} active={editor?.isActive('italic')} title="斜体">
-              <Italic className="w-4 h-4" />
-            </ToolbarButton>
-            <div className="w-px h-6 bg-gray-200 dark:bg-neutral-600 mx-1 self-center" />
-            {[1, 2, 3].map((level) => (
-              <ToolbarButton
-                key={level}
-                onClick={() => editor?.chain().focus().toggleHeading({ level: level as 1 | 2 | 3 }).run()}
-                active={editor?.isActive('heading', { level })}
-                title={`H${level}`}
-              >
-                <span className="text-xs font-bold">H{level}</span>
-              </ToolbarButton>
-            ))}
-            <div className="w-px h-6 bg-gray-200 dark:bg-neutral-600 mx-1 self-center" />
-            <ToolbarButton onClick={() => editor?.chain().focus().toggleBulletList().run()} active={editor?.isActive('bulletList')} title="无序列表">
-              <List className="w-4 h-4" />
-            </ToolbarButton>
-            <ToolbarButton onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={editor?.isActive('orderedList')} title="有序列表">
-              <ListOrdered className="w-4 h-4" />
-            </ToolbarButton>
-            <ToolbarButton onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={editor?.isActive('blockquote')} title="引用">
-              <Quote className="w-4 h-4" />
-            </ToolbarButton>
-            <ToolbarButton onClick={() => editor?.chain().focus().toggleCodeBlock().run()} active={editor?.isActive('codeBlock')} title="代码块">
-              <Code className="w-4 h-4" />
-            </ToolbarButton>
-            <div className="w-px h-6 bg-gray-200 dark:bg-neutral-600 mx-1 self-center" />
-            <ToolbarButton onClick={() => editor?.chain().focus().undo().run()} title="撤销">
-              <Undo className="w-4 h-4" />
-            </ToolbarButton>
-            <ToolbarButton onClick={() => editor?.chain().focus().redo().run()} title="重做">
-              <Redo className="w-4 h-4" />
-            </ToolbarButton>
-          </div>
-
-          {/* 编辑区 */}
-          <EditorContent
-            editor={editor}
-            className={isFullscreen ? 'flex-1 overflow-auto' : 'min-h-[500px]'}
-          />
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-sm border border-gray-200 dark:border-neutral-700 overflow-hidden">
-              <MarkdownEditor
-                value={markdownContent ?? ''}
-                onChange={(val) => setMarkdownContent(val ?? '')}
-                height={isFullscreen ? '100%' : 520}
-            placeholder="# 文章标题
-
-在这里输入 Markdown 内容...
-
-## 小节标题
-
-- 列表项 1
-- 列表项 2
-
-> 引用文本
-
-\`\`\`javascript
-console.log('Hello, World!')
-\`\`\`
-"
-          />
-        </div>
-      )}
-    </div>
-  )
-
-  // ===== 右侧设置面板 =====
+  // ============================================================
+  // 右侧设置面板
+  // ============================================================
   const SettingsPanel = () => (
     <div className="space-y-4">
       {/* 标签选择 */}
@@ -473,11 +440,11 @@ console.log('Hello, World!')
 
         <div className="flex flex-wrap gap-2">
           {allTags.map((tag: Tag) => {
-            const selected = selectedTagIds.includes(tag.id) ||
-              (!selectedTagIds.length && post?.tags?.some(t => t.id === tag.id))
+            const selected = selectedTagIds.includes(tag.id)
             return (
               <button
                 key={tag.id}
+                type="button"
                 onClick={() => {
                   setSelectedTagIds(prev =>
                     prev.includes(tag.id)
@@ -509,7 +476,6 @@ console.log('Hello, World!')
         <h3 className="font-semibold text-gray-800 dark:text-gray-100 mb-3">文章摘要</h3>
         <textarea
           {...register('excerpt')}
-          defaultValue={post?.excerpt}
           placeholder="输入文章摘要（不填则自动从内容提取）"
           rows={4}
           className="w-full text-sm text-gray-700 dark:text-gray-200
@@ -520,13 +486,12 @@ console.log('Hello, World!')
         />
       </div>
 
-      {/* Slug（伪静态 URL） */}
+      {/* Slug */}
       <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-sm border border-gray-200 dark:border-neutral-700 p-5">
         <h3 className="font-semibold text-gray-800 dark:text-gray-100 mb-1">URL 别名 (Slug)</h3>
         <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">留空则根据标题自动生成</p>
         <input
           {...register('slug')}
-          defaultValue={post?.slug}
           placeholder="如：my-first-post"
           className="w-full text-sm bg-transparent border border-gray-200 dark:border-neutral-600
                      text-gray-800 dark:text-gray-100 rounded-xl px-3 py-2.5
@@ -539,7 +504,6 @@ console.log('Hello, World!')
         <h3 className="font-semibold text-gray-800 dark:text-gray-100 mb-3">封面图 URL</h3>
         <input
           {...register('cover_image')}
-          defaultValue={post?.cover_image}
           placeholder="输入图片 URL"
           className="w-full text-sm bg-transparent border border-gray-200 dark:border-neutral-600
                      text-gray-800 dark:text-gray-100 rounded-xl px-3 py-2.5
@@ -550,14 +514,15 @@ console.log('Hello, World!')
       {/* 精选 */}
       <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-sm border border-gray-200 dark:border-neutral-700 p-5">
         <label className="flex items-center gap-3 cursor-pointer">
-          <div
+          <button
+            type="button"
             onClick={() => setIsFeatured(!isFeatured)}
             className={`relative w-10 h-5.5 rounded-full transition-colors ${isFeatured ? 'bg-blue-600 dark:bg-blue-500' : 'bg-gray-200 dark:bg-neutral-600'}`}
           >
             <div className={`absolute top-0.5 w-4.5 h-4.5 bg-white rounded-full shadow
                              transition-transform ${isFeatured ? 'translate-x-5' : 'translate-x-0.5'}`}
             />
-          </div>
+          </button>
           <span className="text-sm font-medium text-gray-700 dark:text-gray-200">设为精选文章</span>
         </label>
         <p className="text-xs text-gray-400 dark:text-gray-500 mt-1.5">精选文章会在首页置顶展示</p>
@@ -565,7 +530,9 @@ console.log('Hello, World!')
     </div>
   )
 
-  // ===== 全屏模式 =====
+  // ============================================================
+  // 全屏模式
+  // ============================================================
   if (isFullscreen) {
     return (
       <div className="fixed inset-0 z-50 bg-gray-100 dark:bg-neutral-900 flex flex-col overflow-hidden">
@@ -574,83 +541,24 @@ console.log('Hello, World!')
           <TopBar />
         </div>
 
-        {/* 全屏内容区：左侧编辑 + 右侧设置 */}
+        {/* 全屏内容区 */}
         <div className="flex flex-1 overflow-hidden">
-          {/* 编辑区（占满剩余空间） */}
-          <div className="flex-1 flex flex-col overflow-hidden p-6 space-y-4">
-            {/* 标题 */}
-            <div className="shrink-0 bg-white dark:bg-neutral-800 rounded-2xl shadow-sm border border-gray-200 dark:border-neutral-700 p-5">
-              <input
-                {...register('title', { required: '请输入文章标题' })}
-                defaultValue={post?.title}
-                placeholder="输入文章标题..."
-                className="w-full text-2xl font-bold text-gray-900 dark:text-gray-100
-                           placeholder-gray-300 dark:placeholder-gray-500
-                           bg-transparent focus:outline-none border-b border-transparent
-                           focus:border-gray-200 dark:focus:border-neutral-600 pb-2"
-              />
-            </div>
-
-            {/* 编辑器（弹性撑满） */}
-            <div className="flex-1 bg-white dark:bg-neutral-800 rounded-2xl shadow-sm border border-gray-200 dark:border-neutral-700 overflow-hidden flex flex-col">
-              {editorMode === 'wysiwyg' ? (
-                <>
-                  {/* 工具栏 */}
-                  <div className="shrink-0 flex flex-wrap gap-0.5 p-2 border-b border-gray-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-700">
-                    <ToolbarButton onClick={() => editor?.chain().focus().toggleBold().run()} active={editor?.isActive('bold')} title="粗体">
-                      <Bold className="w-4 h-4" />
-                    </ToolbarButton>
-                    <ToolbarButton onClick={() => editor?.chain().focus().toggleItalic().run()} active={editor?.isActive('italic')} title="斜体">
-                      <Italic className="w-4 h-4" />
-                    </ToolbarButton>
-                    <div className="w-px h-6 bg-gray-200 dark:bg-neutral-600 mx-1 self-center" />
-                    {[1, 2, 3].map((level) => (
-                      <ToolbarButton
-                        key={level}
-                        onClick={() => editor?.chain().focus().toggleHeading({ level: level as 1 | 2 | 3 }).run()}
-                        active={editor?.isActive('heading', { level })}
-                        title={`H${level}`}
-                      >
-                        <span className="text-xs font-bold">H{level}</span>
-                      </ToolbarButton>
-                    ))}
-                    <div className="w-px h-6 bg-gray-200 dark:bg-neutral-600 mx-1 self-center" />
-                    <ToolbarButton onClick={() => editor?.chain().focus().toggleBulletList().run()} active={editor?.isActive('bulletList')} title="无序列表">
-                      <List className="w-4 h-4" />
-                    </ToolbarButton>
-                    <ToolbarButton onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={editor?.isActive('orderedList')} title="有序列表">
-                      <ListOrdered className="w-4 h-4" />
-                    </ToolbarButton>
-                    <ToolbarButton onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={editor?.isActive('blockquote')} title="引用">
-                      <Quote className="w-4 h-4" />
-                    </ToolbarButton>
-                    <ToolbarButton onClick={() => editor?.chain().focus().toggleCodeBlock().run()} active={editor?.isActive('codeBlock')} title="代码块">
-                      <Code className="w-4 h-4" />
-                    </ToolbarButton>
-                    <div className="w-px h-6 bg-gray-200 dark:bg-neutral-600 mx-1 self-center" />
-                    <ToolbarButton onClick={() => editor?.chain().focus().undo().run()} title="撤销">
-                      <Undo className="w-4 h-4" />
-                    </ToolbarButton>
-                    <ToolbarButton onClick={() => editor?.chain().focus().redo().run()} title="重做">
-                      <Redo className="w-4 h-4" />
-                    </ToolbarButton>
-                  </div>
-                  <EditorContent editor={editor} className="flex-1 overflow-auto" />
-                </>
-              ) : (
-                <div className="flex-1 flex flex-col overflow-hidden">
-                  <MarkdownEditor
-                    value={markdownContent ?? ''}
-                    onChange={(val) => setMarkdownContent(val ?? '')}
-                    height="100%"
-                    placeholder="# 文章内容..."
-                  />
-                </div>
-              )}
-            </div>
+          {/* 编辑区 */}
+          <div className="flex-1 flex flex-col overflow-hidden p-6">
+            <EditorArea
+              register={register}
+              errors={errors}
+              editorMode={editorMode}
+              setEditorMode={setEditorMode}
+              markdownContent={markdownContent}
+              handleMarkdownChange={handleMarkdownChange}
+              isFullscreen={true}
+              editor={editor}
+              markdownPluginActive={markdownPluginActive}
+            />
           </div>
 
-          {/* 右侧设置面板（固定宽度，可滚动） */}
+          {/* 右侧设置面板 */}
           <div className="w-72 shrink-0 border-l border-gray-200 dark:border-neutral-700 overflow-y-auto p-4 bg-gray-100 dark:bg-neutral-900">
             <SettingsPanel />
           </div>
@@ -659,50 +567,34 @@ console.log('Hello, World!')
     )
   }
 
-  // ===== 普通模式（加宽：去掉 max-w-5xl，使用更宽布局） =====
+  // ============================================================
+  // 普通模式
+  // ============================================================
   return (
     <div className="space-y-5">
-      {/* 顶部工具栏 */}
       <TopBar />
 
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-5">
-        {/* ===== 主编辑区（占 3/4） ===== */}
+        {/* 主编辑区 */}
         <div className="xl:col-span-3">
-          <EditorArea />
+          <EditorArea
+            register={register}
+            errors={errors}
+            editorMode={editorMode}
+            setEditorMode={setEditorMode}
+            markdownContent={markdownContent}
+            handleMarkdownChange={handleMarkdownChange}
+            isFullscreen={false}
+            editor={editor}
+            markdownPluginActive={markdownPluginActive}
+          />
         </div>
 
-        {/* ===== 右侧设置面板（占 1/4） ===== */}
+        {/* 右侧设置面板 */}
         <div className="xl:col-span-1">
           <SettingsPanel />
         </div>
       </div>
     </div>
-  )
-}
-
-/** 编辑器工具栏按钮 */
-function ToolbarButton({
-  onClick,
-  active,
-  children,
-  title,
-}: {
-  onClick: () => void
-  active?: boolean
-  children: React.ReactNode
-  title?: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={`p-1.5 rounded-lg transition-colors ${active
-        ? 'bg-blue-100 dark:bg-blue-600/40 text-blue-700 dark:text-blue-300'
-        : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-600 hover:text-gray-700 dark:hover:text-gray-200'
-        }`}
-    >
-      {children}
-    </button>
   )
 }

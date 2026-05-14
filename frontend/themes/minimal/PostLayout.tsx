@@ -16,14 +16,6 @@ export function PostLayout({ post }: PostPageData) {
   return (
     <div className={`min-h-screen bg-white dark:bg-black ${fontClass}`}>
       <main className="max-w-3xl mx-auto px-6 py-12">
-        {/* 返回 */}
-        <Link href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-gray-400
-                     hover:text-gray-600 dark:hover:text-gray-400 transition-colors mb-10">
-          <ArrowLeft className="w-3.5 h-3.5" />
-          返回
-        </Link>
-
         <article>
           {/* 标签 */}
           {post.tags && post.tags.length > 0 && (

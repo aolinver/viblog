@@ -107,16 +107,6 @@ export function PostLayout({ post }: PostPageData) {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-neutral-950">
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        {/* 返回按钮 */}
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400
-                     hover:text-blue-600 dark:hover:text-blue-400 transition-colors mb-6"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          返回首页
-        </Link>
-
         {showSidebar ? (
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
             <div className="lg:col-span-3">{mainContent}</div>

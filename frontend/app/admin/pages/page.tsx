@@ -10,7 +10,6 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   Plus,
@@ -408,8 +407,7 @@ function DeleteConfirm({ page, onCancel, onConfirm, deleting }: DeleteConfirmPro
 // ─────────────────────────────────────────────────────────
 
 export default function AdminPagesPage() {
-  const router = useRouter()
-  const { isAuthenticated, _hasHydrated } = useAuthStore()
+  const { isAuthenticated } = useAuthStore()
 
   const [pages, setPages] = useState<Page[]>([])
   const [loading, setLoading] = useState(true)
@@ -417,13 +415,6 @@ export default function AdminPagesPage() {
   const [showEditor, setShowEditor] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Page | null>(null)
   const [deleting, setDeleting] = useState(false)
-
-  // 鉴权检查
-  useEffect(() => {
-    if (_hasHydrated && !isAuthenticated) {
-      router.replace('/admin/login')
-    }
-  }, [isAuthenticated, _hasHydrated, router])
 
   const loadPages = useCallback(async () => {
     setLoading(true)
@@ -473,8 +464,6 @@ export default function AdminPagesPage() {
       setDeleting(false)
     }
   }
-
-  if (!_hasHydrated || !isAuthenticated) return null
 
   const publishedPages = pages.filter((p) => p.status === 'published')
   const navPages = pages.filter((p) => p.show_in_nav)

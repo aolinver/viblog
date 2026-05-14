@@ -2,13 +2,13 @@
 
 ## 项目：Viblog 博客系统
 
-**位置**：`~/Projects/goblog/`
+**位置**：`~/Projects/viblog/`（注意：不是 goblog）
 
 ### 技术栈
 - 后端：Go (Gin + GORM + Viper) — `viblog/backend/`（module path: `viblog`）
 - 前端：Next.js 16 + Tailwind CSS — `viblog/frontend/`
 - 数据库：MySQL 8.0，缓存：Redis 7
-- 部署：Docker Compose（5 个服务）
+- 部署：Docker Compose（5 个服务）或本地 nginx+mysql+redis
 
 ### Docker 端口映射（宿主机 → 容器）
 | 服务 | 宿主机端口 |

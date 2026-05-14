@@ -6,18 +6,16 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Search, Menu, X, Palette, Check, Zap } from 'lucide-react'
+import { Search, Menu, X, Zap } from 'lucide-react'
 import { useAuthStore } from '@/lib/store'
 import { useTheme } from '@/components/theme-provider'
 import { useNavPages } from '@/lib/use-nav-pages'
-import { ColorModeSwitcher, ColorModeIconButton } from '@/components/color-mode-switcher'
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [themeOpen, setThemeOpen] = useState(false)
   const { isAuthenticated, _hasHydrated } = useAuthStore()
-  const { activeTheme, mounted, allThemes, setTheme, getOption } = useTheme()
+  const { getOption } = useTheme()
   const { pages: navPages } = useNavPages()
 
   const siteTitle = (getOption('siteTitle') as string) || 'Viblog'
@@ -92,63 +90,8 @@ export function Header() {
 
             {/* 工具栏 */}
             <div className="flex items-center gap-1">
-              {mounted && (
-                <div className="relative">
-                  <button
-                    onClick={() => { setThemeOpen(!themeOpen); setSearchOpen(false) }}
-                    className="p-2 rounded text-gray-500 dark:text-gray-400
-                               hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors"
-                    title="切换主题"
-                  >
-                    <Palette size={18} />
-                  </button>
-                  {themeOpen && (
-                    <>
-                      <div className="fixed inset-0 z-10" onClick={() => setThemeOpen(false)} />
-                      <div className="absolute right-0 top-full mt-1 w-64
-                                      bg-white dark:bg-neutral-800 shadow-xl
-                                      border border-gray-200 dark:border-neutral-700 z-20">
-                        <div className="px-4 py-3 border-b border-gray-100 dark:border-neutral-700
-                                        flex items-center justify-between bg-gray-50 dark:bg-neutral-800">
-                          <span className="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">选择主题</span>
-                          <ColorModeSwitcher />
-                        </div>
-                        <div className="py-1">
-                          {allThemes.map((t) => (
-                            <button
-                              key={t.id}
-                              onClick={() => { setTheme(t.id); setThemeOpen(false) }}
-                              className="w-full flex items-center gap-3 px-4 py-2.5
-                                         hover:bg-gray-50 dark:hover:bg-neutral-700 transition-colors text-left"
-                            >
-                              <div className="w-6 h-6 rounded shrink-0"
-                                style={{ backgroundColor: t.previewColor }} />
-                              <span className="text-sm text-gray-800 dark:text-gray-200 flex-1">{t.name}</span>
-                              {t.id === activeTheme.id && <Check className="w-3.5 h-3.5 text-gray-500" />}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="px-4 py-2 border-t border-gray-100 dark:border-neutral-700">
-                          <Link href="/admin/themes" onClick={() => setThemeOpen(false)}
-                            className="text-xs text-red-600 dark:text-red-400 hover:underline font-medium">
-                            主题管理 →
-                          </Link>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {mounted && (
-                <ColorModeIconButton
-                  className="p-2 rounded text-gray-500 dark:text-gray-400
-                             hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors"
-                />
-              )}
-
               <button
-                onClick={() => { setSearchOpen(!searchOpen); setThemeOpen(false) }}
+                onClick={() => setSearchOpen(!searchOpen)}
                 className="p-2 rounded text-gray-500 dark:text-gray-400
                            hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors"
               >

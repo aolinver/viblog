@@ -6,18 +6,16 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Search, Menu, X, Pen, Palette, Check } from 'lucide-react'
+import { Search, Menu, X, Pen } from 'lucide-react'
 import { useAuthStore } from '@/lib/store'
 import { useTheme } from '@/components/theme-provider'
 import { useNavPages } from '@/lib/use-nav-pages'
-import { ColorModeSwitcher, ColorModeIconButton } from '@/components/color-mode-switcher'
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [themeOpen, setThemeOpen] = useState(false)
   const { user, isAuthenticated, _hasHydrated } = useAuthStore()
-  const { activeTheme, mounted, allThemes, setTheme, getOption } = useTheme()
+  const { getOption } = useTheme()
   const { pages: navPages } = useNavPages()
 
   const siteTitle = (getOption('siteTitle') as string) || 'Viblog'
@@ -70,90 +68,9 @@ export function Header() {
 
           {/* 右侧工具栏 */}
           <div className="flex items-center gap-1">
-            {/* 主题切换 */}
-            {mounted && (
-              <div className="relative">
-                <button
-                  onClick={() => { setThemeOpen(!themeOpen); setSearchOpen(false) }}
-                  className="p-2 rounded-lg text-gray-500 dark:text-gray-400
-                             hover:bg-gray-100 dark:hover:bg-neutral-800
-                             hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-                  title="切换主题"
-                >
-                  <Palette size={18} />
-                </button>
-
-                {themeOpen && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setThemeOpen(false)} />
-                    <div className="absolute right-0 top-full mt-2 w-72
-                                    bg-white dark:bg-neutral-800 rounded-2xl shadow-xl
-                                    border border-gray-100 dark:border-neutral-700 z-20 overflow-hidden">
-                      <div className="px-4 py-3 border-b border-gray-100 dark:border-neutral-700
-                                      flex items-center justify-between">
-                        <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">外观主题</span>
-                        <ColorModeSwitcher />
-                      </div>
-
-                      <div className="p-3 grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto">
-                        {allThemes.map((t) => {
-                          const isActive = t.id === activeTheme.id
-                          return (
-                            <button
-                              key={t.id}
-                              onClick={() => { setTheme(t.id); setThemeOpen(false) }}
-                              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-left
-                                          ${isActive
-                                  ? 'bg-blue-50 dark:bg-blue-900/20 ring-1 ring-blue-200 dark:ring-blue-800'
-                                  : 'hover:bg-gray-50 dark:hover:bg-neutral-700'}`}
-                            >
-                              {/* 主题色块预览 */}
-                              <div
-                                className="w-8 h-8 rounded-lg shrink-0 border border-gray-200 dark:border-neutral-600 shadow-sm overflow-hidden"
-                                style={{ backgroundColor: t.previewColor + '20' }}
-                              >
-                                <div className="h-3 w-full" style={{ backgroundColor: t.previewColor + '40' }} />
-                                <div className="flex items-center justify-center h-5">
-                                  <div className="w-4 h-1.5 rounded-full" style={{ backgroundColor: t.previewColor }} />
-                                </div>
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{t.name}</div>
-                                <div className="text-xs text-gray-400 dark:text-neutral-500 truncate">{t.description.substring(0, 28)}…</div>
-                              </div>
-                              {isActive && <Check className="w-4 h-4 text-blue-500 shrink-0" />}
-                            </button>
-                          )
-                        })}
-                      </div>
-
-                      <div className="px-4 py-2.5 border-t border-gray-100 dark:border-neutral-700">
-                        <Link
-                          href="/admin/themes"
-                          onClick={() => setThemeOpen(false)}
-                          className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                        >
-                          主题管理 →
-                        </Link>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* 明暗切换 */}
-            {mounted && (
-              <ColorModeIconButton
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400
-                           hover:bg-gray-100 dark:hover:bg-neutral-800
-                           hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-              />
-            )}
-
             {/* 搜索 */}
             <button
-              onClick={() => { setSearchOpen(!searchOpen); setThemeOpen(false) }}
+              onClick={() => setSearchOpen(!searchOpen)}
               className="p-2 rounded-lg text-gray-500 dark:text-gray-400
                          hover:bg-gray-100 dark:hover:bg-neutral-800
                          hover:text-gray-700 dark:hover:text-gray-200 transition-colors"

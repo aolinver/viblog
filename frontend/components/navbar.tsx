@@ -1,21 +1,18 @@
 /**
  * 前台导航栏组件
- * 包含：Logo、导航链接、主题切换面板、搜索、登录/后台
+ * 包含：Logo、导航链接、搜索、登录/后台
  */
 'use client'
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Search, Menu, X, Pen, Sun, Moon, Palette, Check } from 'lucide-react'
+import { Search, Menu, X, Pen } from 'lucide-react'
 import { useAuthStore } from '@/lib/store'
-import { useTheme } from '@/components/theme-provider'
 
 export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [themeOpen, setThemeOpen] = useState(false)
   const { user, isAuthenticated, _hasHydrated } = useAuthStore()
-  const { theme: activeTheme, isDark, mounted, themes, setTheme, toggleDark } = useTheme()
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md border-b border-gray-100 dark:border-neutral-800 shadow-sm">
@@ -41,104 +38,9 @@ export function Navbar() {
 
           {/* 右侧按钮 */}
           <div className="flex items-center gap-1">
-            {/* 主题切换按钮（仅客户端渲染后显示） */}
-            {mounted && (
-              <div className="relative">
-                <button
-                  onClick={() => { setThemeOpen(!themeOpen); setSearchOpen(false) }}
-                  className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-                  title="切换主题"
-                >
-                  <Palette size={18} />
-                </button>
-
-                {/* 主题下拉面板 */}
-                {themeOpen && (
-                  <>
-                    {/* 背景遮罩 */}
-                    <div
-                      className="fixed inset-0 z-10"
-                      onClick={() => setThemeOpen(false)}
-                    />
-                    <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-neutral-800 rounded-2xl shadow-xl border border-gray-100 dark:border-neutral-700 z-20 overflow-hidden">
-                      {/* 面板头 */}
-                      <div className="px-4 py-3 border-b border-gray-100 dark:border-neutral-700 flex items-center justify-between">
-                        <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">外观设置</span>
-                        {/* 明暗切换 */}
-                        <button
-                          onClick={toggleDark}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
-                                     bg-gray-100 dark:bg-neutral-700 text-gray-600 dark:text-gray-300
-                                     hover:bg-gray-200 dark:hover:bg-neutral-600 transition-colors"
-                        >
-                          {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                          {isDark ? '浅色' : '暗色'}
-                        </button>
-                      </div>
-
-                      {/* 主题列表 */}
-                      <div className="p-3 grid grid-cols-1 gap-1.5 max-h-72 overflow-y-auto">
-                        {themes.map((t) => {
-                          const isActive = t.id === activeTheme.id
-                          return (
-                            <button
-                              key={t.id}
-                              onClick={() => { setTheme(t.id); setThemeOpen(false) }}
-                              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-left
-                                          ${isActive
-                                  ? 'bg-blue-50 dark:bg-blue-900/20 ring-1 ring-blue-200 dark:ring-blue-800'
-                                  : 'hover:bg-gray-50 dark:hover:bg-neutral-700'}`}
-                            >
-                              {/* 主题色块 */}
-                              <div
-                                className="w-8 h-8 rounded-lg shrink-0 border border-gray-200 dark:border-neutral-600 shadow-sm overflow-hidden"
-                                style={{ backgroundColor: t.previewColor + '20' }}
-                              >
-                                <div className="h-3 w-full" style={{ backgroundColor: t.previewColor + '40' }} />
-                                <div className="h-5 flex items-center justify-center">
-                                  <div className="w-4 h-1.5 rounded-full" style={{ backgroundColor: t.previewColor }} />
-                                </div>
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{t.name}</div>
-                                <div className="text-xs text-gray-400 dark:text-neutral-500 truncate">{t.description.substring(0, 24)}…</div>
-                              </div>
-                              {isActive && <Check className="w-4 h-4 text-blue-500 dark:text-blue-400 shrink-0" />}
-                            </button>
-                          )
-                        })}
-                      </div>
-
-                      {/* 底部链接 */}
-                      <div className="px-4 py-2.5 border-t border-gray-100 dark:border-neutral-700">
-                        <Link
-                          href="/admin/themes"
-                          onClick={() => setThemeOpen(false)}
-                          className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                        >
-                          更多主题设置 →
-                        </Link>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* 暗色模式切换 */}
-            {mounted && (
-              <button
-                onClick={toggleDark}
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-                title={isDark ? '切换亮色模式' : '切换暗色模式'}
-              >
-                {isDark ? <Sun size={18} /> : <Moon size={18} />}
-              </button>
-            )}
-
             {/* 搜索按钮 */}
             <button
-              onClick={() => { setSearchOpen(!searchOpen); setThemeOpen(false) }}
+              onClick={() => setSearchOpen(!searchOpen)}
               className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
             >
               <Search className="w-5 h-5" />

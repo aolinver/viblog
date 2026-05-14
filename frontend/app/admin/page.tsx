@@ -7,11 +7,15 @@ import { useQuery } from '@tanstack/react-query'
 import { postAPI } from '@/lib/api'
 import { FileText, Eye, TrendingUp, Plus } from 'lucide-react'
 import Link from 'next/link'
+import { useAuthStore } from '@/lib/store'
 
 export default function AdminDashboard() {
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated)
   const { data: postsData } = useQuery({
     queryKey: ['admin', 'posts', 'stats'],
     queryFn: () => postAPI.adminList({ page: 1, page_size: 5 }),
+    enabled: isAuthenticated,
+    retry: 1,
   })
 
   const total = postsData?.data?.meta?.total || 0

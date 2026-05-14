@@ -11,17 +11,6 @@ export function PostLayout({ post }: PostPageData) {
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-neutral-950">
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* 面包屑 */}
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider
-                     text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400
-                     transition-colors mb-6"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          返回首页
-        </Link>
-
         <article>
           {/* 封面图 */}
           {post.cover_image && (

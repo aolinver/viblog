@@ -4,7 +4,7 @@
  */
 'use client'
 
-import { useEffect, useState, useRef, createContext, useContext } from 'react'
+import { useEffect, useState, createContext, useContext } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -16,17 +16,14 @@ import {
   LogOut,
   ChevronRight,
   Pen,
-  Moon,
-  Sun,
-  Monitor,
-  Check,
   Palette,
   BookOpen,
   Maximize2,
   Minimize2,
 } from 'lucide-react'
-import { useAuthStore } from '@/lib/store'
-import { useTheme, type ColorMode } from '@/components/theme-provider'
+import { useAuthStore, loadAuthFromStorage } from '@/lib/store'
+import { useTheme } from '@/components/theme-provider'
+import { ColorModeIconButton } from '@/components/color-mode-switcher'
 import { useLayoutMode, type LayoutMode } from '@/lib/use-layout-mode'
 import { cn } from '@/lib/utils'
 import toast from 'react-hot-toast'
@@ -54,22 +51,22 @@ const menuItems = [
     group: '内容管理',
     items: [
       { href: '/admin', label: '仪表盘', icon: LayoutDashboard, exact: true },
-      { href: '/admin/posts', label: '文章管理', icon: FileText },
-      { href: '/admin/pages', label: '单页管理', icon: BookOpen },
-      { href: '/admin/tags', label: '标签管理', icon: Tag },
+      { href: '/admin/posts', label: '文章管理', icon: FileText, exact: false },
+      { href: '/admin/pages', label: '单页管理', icon: BookOpen, exact: false },
+      { href: '/admin/tags', label: '标签管理', icon: Tag, exact: false },
     ],
   },
   {
     group: '外观',
     items: [
-      { href: '/admin/themes', label: '主题管理', icon: Palette },
+      { href: '/admin/themes', label: '主题管理', icon: Palette, exact: false },
     ],
   },
   {
     group: '系统',
     items: [
-      { href: '/admin/plugins', label: '插件管理', icon: Puzzle },
-      { href: '/admin/settings', label: '系统设置', icon: Settings },
+      { href: '/admin/plugins', label: '插件管理', icon: Puzzle, exact: false },
+      { href: '/admin/settings', label: '系统设置', icon: Settings, exact: false },
     ],
   },
 ]
@@ -77,31 +74,36 @@ const menuItems = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { isAuthenticated, user, clearAuth, _hasHydrated, setHasHydrated } = useAuthStore()
-  const { isDark, colorMode, setColorMode, mounted: themeMounted } = useTheme()
+  const { isAuthenticated, user, clearAuth, setAuth } = useAuthStore()
+  const { isDark, mounted: themeMounted } = useTheme()
   const { mode, isFull, isWide, toggle: toggleLayout, mounted: layoutMounted } = useLayoutMode()
 
-  // 客户端 hydration 完成后立即标记（useEffect 只在客户端执行）
-  useEffect(() => {
-    if (!_hasHydrated) {
-      setHasHydrated(true)
-    }
-  }, [_hasHydrated, setHasHydrated])
+  // 客户端 hydration 完成标记（使用 useState 避免 Zustand 状态同步问题）
+  const [mounted, setMounted] = useState(false)
 
-  // 未登录则跳转到登录页（仅在 hydration 完成后检查）
+  // 初始化：从 localStorage 恢复认证状态
   useEffect(() => {
-    if (_hasHydrated && !isAuthenticated && pathname !== '/admin/login') {
+    const { token, user } = loadAuthFromStorage()
+    if (token && user) {
+      setAuth(token, user)
+    }
+    setMounted(true)
+  }, [setAuth])
+
+  // 未登录则跳转到登录页（mounted 变化时检查）
+  useEffect(() => {
+    if (mounted && !isAuthenticated && pathname !== '/admin/login') {
       router.push('/admin/login')
     }
-  }, [_hasHydrated, isAuthenticated, pathname, router])
+  }, [mounted, isAuthenticated, pathname, router])
 
   // 登录页不显示后台布局
   if (pathname === '/admin/login') {
     return <>{children}</>
   }
 
-  // 等待 hydration 完成，避免服务端/客户端状态不一致导致闪烁
-  if (!_hasHydrated) {
+  // 等待 hydration 完成
+  if (!mounted) {
     return null
   }
 
@@ -223,9 +225,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </button>
               )}
 
-              {/* 明暗模式切换（三态下拉） */}
+              {/* 明暗模式切换（点击循环） */}
               {themeMounted && (
-                <ColorModeDropdown colorMode={colorMode} setColorMode={setColorMode} />
+                <ColorModeIconButton className="p-2 rounded-lg text-gray-500 dark:text-gray-300
+                   hover:text-gray-700 dark:hover:text-gray-100
+                   hover:bg-gray-100 dark:hover:bg-neutral-700 transition-colors" />
               )}
             </div>
           </header>
@@ -237,68 +241,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </div>
     </LayoutModeContext.Provider>
-  )
-}
-
-/** 明暗模式三态下拉切换 */
-function ColorModeDropdown({ colorMode, setColorMode }: {
-  colorMode: ColorMode
-  setColorMode: (mode: ColorMode) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  // 点击外部关闭
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
-
-  const MODES: { mode: ColorMode; label: string; icon: React.ReactNode }[] = [
-    { mode: 'light',  label: '浅色',     icon: <Sun     className="w-4 h-4" /> },
-    { mode: 'dark',   label: '暗色',     icon: <Moon    className="w-4 h-4" /> },
-    { mode: 'system', label: '跟随系统', icon: <Monitor className="w-4 h-4" /> },
-  ]
-
-  const current = MODES.find(m => m.mode === colorMode) ?? MODES[0]
-
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        onClick={() => setOpen(v => !v)}
-        className="p-2 rounded-lg text-gray-500 dark:text-gray-300
-                   hover:text-gray-700 dark:hover:text-gray-100
-                   hover:bg-gray-100 dark:hover:bg-neutral-700 transition-colors"
-        title={`当前：${current.label}`}
-      >
-        {current.icon}
-      </button>
-
-      {open && (
-        <div className="absolute right-0 top-full mt-1 w-36 py-1 bg-white dark:bg-neutral-800
-                        border border-gray-200 dark:border-neutral-700 rounded-lg shadow-lg z-50">
-          {MODES.map(({ mode, label, icon }) => (
-            <button
-              key={mode}
-              onClick={() => { setColorMode(mode); setOpen(false) }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm
-                         text-gray-700 dark:text-gray-300
-                         hover:bg-gray-100 dark:hover:bg-neutral-700 transition-colors"
-            >
-              {icon}
-              <span className="flex-1 text-left">{label}</span>
-              {colorMode === mode && (
-                <Check className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   )
 }
 
